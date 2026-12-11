@@ -1,5 +1,6 @@
 """Pruebas de los contratos y la coordinación del sistema de visión."""
 
+import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -107,11 +108,12 @@ class YOLOModelControllerTests(unittest.TestCase):
         model_result.plot.return_value = frame
         model = MagicMock()
         model.predict.return_value = [model_result]
-        model_path = Path(__file__).resolve().parents[1] / "modelos" / "yolo11n.pt"
-
-        with patch("clases.controlador_modelo.YOLO", return_value=model):
-            controller = YOLOModelController(model_path)
-            result = controller.detect(frame)
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            model_path = Path(temporary_directory) / "model.pt"
+            model_path.write_bytes(b"fake model")
+            with patch("clases.controlador_modelo.YOLO", return_value=model):
+                controller = YOLOModelController(model_path)
+                result = controller.detect(frame)
 
         self.assertEqual(result.event.frame_width, 20)
         self.assertEqual(result.event.frame_height, 10)

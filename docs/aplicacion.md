@@ -20,6 +20,7 @@ YOLO y OpenCV se importan dentro de la rama que procesa la orden de apertura, de
 - Después del cierre, la escucha de voz continúa. El evento JSON de cada detección se imprime en la terminal.
 - Al interrumpir la aplicación, el bloque `finally` detiene Whisper y los workers de voz.
 - Las transcripciones también pasan por el intérprete local de carpetas/aplicaciones; el catálogo de `.desktop` se descubre una vez y la ejecución se limita a recursos autorizados.
+- Las acciones pasan por `ToolRegistry`; la lectura documental usa un servicio separado, limitado a archivos `.txt`/`.md` directos de la raíz Documentos.
 
 Las tasas y los umbrales se configuran en `config/ajustes.json`; las rutas de archivos se resuelven desde `config/modelos.json` mediante `ModelManager`. La captura solicita 3 FPS, la inferencia ocurre cada dos segundos y el anuncio hablado se repite cada cinco segundos. La detección global de teclas usa `pynput` y requiere una sesión gráfica X11 compatible.
 

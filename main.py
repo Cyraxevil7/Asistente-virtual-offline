@@ -24,16 +24,26 @@ from clases.comandos_sistema import (
     RapidFuzzIntentResolver,
     SystemCommandHandler,
 )
+from clases.comandos_documentales import DocumentCommandHandler
 from clases.coordinador_vision import VisionCoordinator
 from clases.deteccion import DetectionEvent
 from clases.ejecutor_sistema_linux import LinuxSystemActionExecutor
 from clases.enrutador_comandos import RapidFuzzCommandMatcher
 from clases.entrada_teclado import PushToTalkKeyboard
+from clases.lectura_documental import (
+    DOCUMENT_READ_COMMAND_ID,
+    DOCUMENT_READ_TOOL_ID,
+    DocumentReadingService,
+)
 from clases.gestor_modelos import (
     DEFAULT_MANIFEST_PATH,
     ModelDownloadError,
     ModelManager,
     ProgressCallback,
+)
+from clases.registro_herramientas import (
+    RegistrySystemActionExecutor,
+    ToolRegistry,
 )
 
 
@@ -281,11 +291,47 @@ def main() -> None:
     system_resolver = RapidFuzzIntentResolver(
         system_catalog, command_matcher=command_matcher
     )
+    linux_executor = LinuxSystemActionExecutor(system_catalog)
+    tool_registry = ToolRegistry()
+    tool_registry.register(
+        "system.open_folder",
+        lambda arguments: linux_executor.open_folder(arguments["entity_id"]),
+        required_arguments=frozenset({"entity_id"}),
+    )
+    tool_registry.register(
+        "system.launch_application",
+        lambda arguments: linux_executor.launch_application(
+            arguments["entity_id"]
+        ),
+        required_arguments=frozenset({"entity_id"}),
+    )
     system_command_handler = SystemCommandHandler(
         system_resolver,
-        LinuxSystemActionExecutor(system_catalog),
+        RegistrySystemActionExecutor(tool_registry),
         speech_output,
     )
+    documents_root = system_catalog.get("folder", "documents").path
+    if documents_root is None:
+        raise RuntimeError("El catálogo no proporcionó la raíz de Documentos.")
+    document_service = DocumentReadingService({"documents": documents_root})
+    tool_registry.register(
+        DOCUMENT_READ_TOOL_ID,
+        lambda arguments: document_service.read_document(
+            arguments["document_id"]
+        ).text,
+        required_arguments=frozenset({"document_id"}),
+    )
+    document_command_handler = DocumentCommandHandler(
+        command_matcher,
+        document_service,
+        tool_registry,
+        speech_output,
+    )
+
+    def handle_system_command(transcript: str) -> bool:
+        if system_command_handler.handle(transcript):
+            return True
+        return document_command_handler.handle(transcript)
 
     voice_assistant = VoiceAssistant(
         recognizer=WhisperCppCommandRecognizer(
@@ -298,8 +344,10 @@ def main() -> None:
         command_phrases_path=VOICE_COMMANDS_PATH,
         command_matcher=command_matcher,
         intent_resolver=system_resolver,
-        system_command_handler=system_command_handler.handle,
-        system_command_ids=frozenset({SYSTEM_OPEN_COMMAND_ID}),
+        system_command_handler=handle_system_command,
+        system_command_ids=frozenset(
+            {SYSTEM_OPEN_COMMAND_ID, DOCUMENT_READ_COMMAND_ID}
+        ),
     )
 
     push_to_talk = PushToTalkKeyboard(

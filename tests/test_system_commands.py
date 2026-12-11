@@ -488,6 +488,73 @@ def test_existing_camera_command_remains_available(tmp_path: Path) -> None:
     assert "abrir una carpeta o aplicación" in speech.messages[-1]
 
 
+def test_camera_close_variants_do_not_match_as_open_resource(
+    tmp_path: Path,
+) -> None:
+    _, _, speech, executor, handler = build_system(tmp_path)
+    camera_commands: list[str] = []
+
+    class FakeRecognizer:
+        def start(self) -> None:
+            pass
+
+        def start_recording(self) -> None:
+            pass
+
+        def stop_recording(self) -> str:
+            return ""
+
+        def stop(self) -> None:
+            pass
+
+    assistant = VoiceAssistant(
+        FakeRecognizer(),
+        speech,
+        on_camera_command=camera_commands.append,
+        system_command_handler=handler.handle,
+    )
+    for transcript in ("Cierra la cámara", "cerrar cámara", "de ten la cámara"):
+        assistant._handle_transcript(transcript)
+
+    assert camera_commands == ["close", "close", "close"]
+    assert executor.opened_folders == []
+    assert speech.messages == []
+
+
+def test_camera_close_clears_pending_open_target(tmp_path: Path) -> None:
+    _, _, speech, executor, handler = build_system(tmp_path)
+    camera_commands: list[str] = []
+
+    class FakeRecognizer:
+        def start(self) -> None:
+            pass
+
+        def start_recording(self) -> None:
+            pass
+
+        def stop_recording(self) -> str:
+            return ""
+
+        def stop(self) -> None:
+            pass
+
+    assistant = VoiceAssistant(
+        FakeRecognizer(),
+        speech,
+        on_camera_command=camera_commands.append,
+        system_command_handler=handler.handle,
+    )
+    assistant._handle_transcript("Quiero abrir una carpeta")
+    assert handler.context.pending is not None
+
+    assistant._handle_transcript("Cierra la cámara")
+
+    assert camera_commands == ["close"]
+    assert handler.context.pending is None
+    assert executor.opened_folders == []
+    assert speech.messages == ["¿Qué carpeta quieres abrir?"]
+
+
 def test_open_variants_are_configured_in_voice_commands_not_intents() -> None:
     config_directory = Path(__file__).resolve().parents[1] / "config"
     voice_commands = json.loads(

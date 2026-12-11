@@ -16,6 +16,7 @@ El asistente espera la tecla `v`: mantenla pulsada para grabar y suéltala para 
 - Piper interrumpe el audio en curso al pulsar `v` y permanece en pausa mientras se graba.
 - Reconocimiento tolerante a errores con RapidFuzz: umbral del 80%, confirmación de coincidencias aproximadas y aclaración de órdenes ambiguas.
 - Interpretación modular de órdenes para abrir carpetas y aplicaciones Linux; mantiene contexto para preguntas de seguimiento y desambiguación hablada.
+- Lectura por voz de archivos `.txt` y `.md` autorizados en Documentos, separada del catálogo de carpetas y aplicaciones.
 - Descubrimiento de aplicaciones mediante entradas `.desktop` y catálogos editables de carpetas, alias e intenciones; no ejecuta texto de voz como comando de terminal.
 - Acceso por voz a subcarpetas directas únicamente dentro de Imágenes, Documentos, Vídeos, Escritorio y Descargas; no se recorren carpetas recursivamente ni se siguen enlaces simbólicos.
 - La cámara solo se abre al reconocer una petición para ver; YOLO también se carga de forma diferida en ese momento.
@@ -67,6 +68,8 @@ Los valores de cámara, intervalos y umbrales están en `config/ajustes.json`; l
 
 Las frases de cámara y las variantes de «abrir carpeta/aplicación» se editan en `config/voice_commands.json`. RapidFuzz conserva el umbral predeterminado del 80% y el margen de ambigüedad de cinco puntos. El umbral visual predeterminado sigue en 0.25.
 
+Di «lee el documento» seguido del nombre para leer un archivo `.txt` o `.md` de primer nivel dentro de Documentos. La lectura acepta UTF-8 y limita cada documento a 16 KiB y 4000 caracteres.
+
 ### Añadir una orden de voz
 
 Cada entrada de `config/voice_commands.json` requiere un identificador, una `description` que Piper pueda decir y una lista no vacía de `phrases` que Whisper podría transcribir. Para ampliar el vocabulario de apertura, edita la entrada `open_resource`: `phrases` son los inicios de orden, `entity_type_phrases` define términos como «carpeta» o «aplicación» y `target_stop_words` elimina palabras gramaticales antes de buscar el recurso. Los límites de ambigüedad, selección, cancelación y vencimiento del diálogo se configuran aparte en `config/intenciones_sistema.json`; este archivo ya no contiene frases de apertura. Las frases se comparan sin distinguir mayúsculas, acentos ni puntuación.
@@ -117,6 +120,9 @@ La precisión depende del ruido, el micrófono y el tamaño del modelo. Si una o
 | `clases/comandos_sistema.py` | Resuelve intención, entidades, contexto, selecciones y aclaraciones de órdenes del sistema. |
 | `clases/catalogo_sistema.py` | Carga carpetas XDG autorizadas y descubre aplicaciones instaladas mediante `.desktop`. |
 | `clases/ejecutor_sistema_linux.py` | Abre recursos del catálogo sin `shell=True` ni texto de voz en comandos. |
+| `clases/registro_herramientas.py` | Valida IDs y argumentos de las acciones registradas y adapta el ejecutor existente. |
+| `clases/lectura_documental.py` | Lee documentos UTF-8 `.txt` y `.md` dentro de raíces aprobadas, separado del catálogo del sistema. |
+| `clases/comandos_documentales.py` | Resuelve las órdenes explícitas de lectura y ejecuta el documento identificado. |
 | `clases/gestor_modelos.py` | Valida el manifiesto, resuelve ubicaciones compatibles y descarga archivos con SHA256 y reemplazo atómico. |
 | `config/voice_commands.json` | Frases de cámara y apertura, variantes de órdenes, pistas de entidad y descripciones habladas. |
 | `config/intenciones_sistema.json` | Umbral de entidad, límites de ambigüedad, tiempo de contexto, cancelaciones y selecciones numéricas. |

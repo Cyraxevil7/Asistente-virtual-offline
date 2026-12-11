@@ -19,6 +19,7 @@ Ejemplos:
 - «Abre Descargas» resuelve una carpeta autorizada y la abre sin pedir confirmación si la coincidencia es inequívoca.
 - «Quiero abrir una carpeta» guarda la intención, pregunta qué carpeta y acepta el siguiente turno —por ejemplo, «Documentos»— sin pedir que se repita la orden.
 - «Ejecuta Firefox» busca entre las aplicaciones instaladas que tengan una entrada `.desktop`.
+- «Lee el documento manual» lee un archivo `.txt` o `.md` de primer nivel en la carpeta Documentos.
 - Si una expresión coincide con varios recursos, Piper enumera hasta tres opciones. El usuario puede decir «segunda opción», «opción dos», `2` o el nombre del recurso.
 - «Cancelar» (también sus variantes configuradas) elimina la operación pendiente.
 
@@ -72,11 +73,13 @@ La voz solo elige entre aplicaciones descubiertas; una entrada de alias no insta
 ## Seguridad y límites actuales
 
 - Carpetas y aplicaciones tienen catálogos separados; los nombres hablados nunca se convierten directamente en rutas ni comandos.
+- `ToolRegistry` valida IDs y argumentos exactos. La lectura se registra como herramienta independiente y no añade documentos al catálogo de carpetas o aplicaciones.
+- La lectura acepta solo `.txt` y `.md` codificados en UTF-8 dentro de Documentos, sin seguir enlaces simbólicos. El límite es 16 KiB y 4000 caracteres por documento. Si el nombre es ambiguo, se pide repetirlo completo.
 - El ejecutor usa `subprocess.Popen` con una lista de argumentos y sin `shell=True`. Para carpetas, el único argumento variable es la ruta validada del catálogo. Para aplicaciones, los argumentos vienen del `.desktop` descubierto y sus códigos de archivo compatibles se resuelven al cargarlo.
 - El prefijo de acción se compara al inicio de la frase, y el texto restante se resuelve como nombre de recurso contra el catálogo normalizado. Se rechazan rutas, metacaracteres y argumentos de terminal que aparezcan en la transcripción antes de resolver el objetivo.
 - Las carpetas se comprueban de nuevo antes de abrirlas. El ejecutor de aplicaciones comprueba de nuevo que siga existiendo el archivo `.desktop` y que el ejecutable esté disponible.
-- En esta etapa, la nueva capa implementa **abrir carpetas y aplicaciones**. Cerrar aplicaciones, buscar archivos y leer documentos quedan como extensiones futuras; no se mapean a comandos genéricos.
-- La detección de cámara existente sigue usando sus frases RapidFuzz. «Abrir cámara» se deja pasar al enrutamiento anterior para conservar ese control.
+- La capa implementa **abrir carpetas y aplicaciones** y leer documentos `.txt`/`.md`. Cerrar aplicaciones y búsqueda general de archivos siguen fuera del alcance; no se mapean a comandos genéricos.
+- La detección de cámara existente sigue usando sus frases RapidFuzz. Las órdenes explícitas de cierre tienen prioridad sobre la interpretación de apertura; si había un objetivo pendiente, se descarta antes de cerrar la cámara.
 
 Ejecuta las pruebas aisladas de esta capa con:
 

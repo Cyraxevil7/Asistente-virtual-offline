@@ -30,6 +30,7 @@ DEFAULT_INTENTS_PATH = PROJECT_ROOT / "config" / "intenciones_sistema.json"
 _LEGACY_CAMERA_TARGETS = frozenset({"camera", "camara", "webcam"})
 _LEGACY_CAMERA_COMMANDS = frozenset({"abrir"})
 SYSTEM_OPEN_COMMAND_ID = "open_resource"
+CAMERA_CLOSE_COMMAND_ID = "close_camera"
 _UNSAFE_COMMAND_CHARACTERS = re.compile(r"[/\\;|&$`<>]")
 _COMMAND_OPTION = re.compile(r"(?:^|\s)-{1,2}\S+")
 
@@ -161,6 +162,14 @@ class RapidFuzzIntentResolver:
         normalized = normalize_command_text(text)
         return normalized in self._configuration.cancel_phrases
 
+    def is_camera_close(self, text: str) -> bool:
+        """Deja que el enrutador de cámara atienda el cierre antes que apertura."""
+        return bool(
+            self._command_matcher.match_prefix(
+                text, allowed_command_ids=frozenset({CAMERA_CLOSE_COMMAND_ID})
+            ).candidates
+        )
+
     def resolve(
         self,
         text: str,
@@ -175,6 +184,17 @@ class RapidFuzzIntentResolver:
                 status="no_intent",
                 state=ConversationState.WAITING_ORDER,
                 clarification_reason="transcripcion_vacia",
+            )
+
+        if entity_type_override is None and any(
+            _contains_phrase(normalized, camera_target)
+            for camera_target in _LEGACY_CAMERA_TARGETS
+        ):
+            return _result(
+                intent_id="open",
+                status="legacy_camera",
+                state=ConversationState.WAITING_ORDER,
+                clarification_reason="orden_de_camara_existente",
             )
 
         prefix_match = self._command_matcher.match_prefix(
@@ -234,19 +254,6 @@ class RapidFuzzIntentResolver:
                 status="incomplete",
                 state=ConversationState.WAITING_TARGET,
                 clarification_reason="falta_objetivo",
-            )
-
-        if (
-            entity_type is None
-            and normalize_command_text(target_text) in _LEGACY_CAMERA_TARGETS
-        ):
-            return _result(
-                intent_id="open",
-                confidence=intent_score,
-                parameters=parameters,
-                status="legacy_camera",
-                state=ConversationState.WAITING_ORDER,
-                clarification_reason="orden_de_camara_existente",
             )
 
         candidates = self.resolve_entities(
@@ -376,6 +383,10 @@ class SystemCommandHandler:
 
     def handle(self, transcript: str) -> bool:
         """Procesa solo órdenes del sistema; devuelve false para otras funciones."""
+        if self._resolver.is_camera_close(transcript):
+            self.context.clear()
+            return False
+
         expired = self.context.expire_if_needed()
         if self._resolver.is_cancel(transcript):
             if self.context.pending is None:

@@ -70,7 +70,7 @@ class RapidFuzzCommandMatcher:
         return frozenset(
             command_id
             for command_id, definition in self._commands.items()
-            if definition.entity_type_phrases
+            if definition.entity_type_phrases or definition.target_stop_words
         )
 
     def command_target_settings(
@@ -163,7 +163,7 @@ class RapidFuzzCommandMatcher:
                 maximum_words = min(len(normalized_words), len(phrase_words) + 1)
                 for word_count in range(minimum_words, maximum_words + 1):
                     prefix = " ".join(normalized_words[:word_count])
-                    similarity = fuzz.WRatio(phrase, prefix)
+                    similarity = fuzz.ratio(phrase, prefix)
                     if similarity < self._similarity_threshold:
                         continue
                     candidate = CommandCandidate(

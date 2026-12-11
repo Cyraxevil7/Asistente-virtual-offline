@@ -132,5 +132,31 @@
       "es",
       "esta"
     ]
+  },
+  "read_document": {
+    "description": "leer un documento",
+    "phrases": [
+      "lee",
+      "leer",
+      "lee documento",
+      "lee el documento",
+      "lee archivo",
+      "lee el archivo",
+      "lee el documento de",
+      "lee el archivo de"
+    ],
+    "target_stop_words": [
+      "el",
+      "la",
+      "un",
+      "una",
+      "documento",
+      "documentos",
+      "archivo",
+      "archivos",
+      "de",
+      "por",
+      "favor"
+    ]
   }
 }
