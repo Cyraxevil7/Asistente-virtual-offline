@@ -14,11 +14,13 @@ from unittest.mock import patch
 
 from clases.controlador_voz import (
     PiperSpeechOutput,
+    SHUTDOWN_ASSISTANT_COMMAND_ID,
     VoiceAssistant,
     WhisperCppCommandRecognizer,
 )
 from clases.contratos import IntentResult
 from clases.deteccion import BoundingBox, DetectedObject, DetectionEvent
+from clases.enrutador_comandos import RapidFuzzCommandMatcher
 from clases.entrada_teclado import PushToTalkKeyboard
 
 
@@ -134,6 +136,39 @@ class VoiceAssistantTests(unittest.TestCase):
         assistant._handle_transcript("Cerrar cámara")
 
         self.assertEqual(commands, ["open", "close"])
+        self.assertEqual(self.speech_output.messages, [])
+
+    def test_shutdown_command_is_distinct_from_closing_the_camera(self) -> None:
+        commands: list[str] = []
+        shutdowns: list[str] = []
+        matcher = RapidFuzzCommandMatcher()
+
+        def handle_system_command(transcript: str) -> bool:
+            if matcher.match_prefix(
+                transcript,
+                allowed_command_ids=frozenset({SHUTDOWN_ASSISTANT_COMMAND_ID}),
+            ).candidates:
+                shutdowns.append("shutdown")
+                return True
+            return False
+
+        assistant = VoiceAssistant(
+            FakeRecognizer(),
+            self.speech_output,
+            on_camera_command=commands.append,
+            command_matcher=matcher,
+            system_command_handler=handle_system_command,
+            system_command_ids=(
+                matcher.parameterized_command_ids
+                | frozenset({SHUTDOWN_ASSISTANT_COMMAND_ID})
+            ),
+        )
+
+        assistant._handle_transcript("Apagar por completo")
+        assistant._handle_transcript("Apagar")
+
+        self.assertEqual(shutdowns, ["shutdown"])
+        self.assertEqual(commands, ["close"])
         self.assertEqual(self.speech_output.messages, [])
 
     def test_injected_intent_resolver_does_not_change_default_command_routing(self) -> None:

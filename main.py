@@ -14,6 +14,7 @@ from threading import Event
 from clases.contratos import DetectionListener
 from clases.controlador_voz import (
     PiperSpeechOutput,
+    SHUTDOWN_ASSISTANT_COMMAND_ID,
     SpeechOutput,
     VoiceAssistant,
     WhisperCppCommandRecognizer,
@@ -279,9 +280,12 @@ def main() -> None:
     camera_stop_event = Event()
 
     def on_camera_command(command: str) -> None:
-        if command == "close":
+        if command in {"close", "shutdown"}:
             camera_stop_event.set()
         camera_commands.put(command)
+
+    def shutdown_assistant() -> None:
+        on_camera_command("shutdown")
 
     command_matcher = RapidFuzzCommandMatcher(
         VOICE_COMMANDS_PATH,
@@ -329,6 +333,13 @@ def main() -> None:
     )
 
     def handle_system_command(transcript: str) -> bool:
+        shutdown_match = command_matcher.match_prefix(
+            transcript,
+            allowed_command_ids=frozenset({SHUTDOWN_ASSISTANT_COMMAND_ID}),
+        )
+        if shutdown_match.candidates:
+            shutdown_assistant()
+            return True
         if system_command_handler.handle(transcript):
             return True
         return document_command_handler.handle(transcript)
@@ -346,7 +357,11 @@ def main() -> None:
         intent_resolver=system_resolver,
         system_command_handler=handle_system_command,
         system_command_ids=frozenset(
-            {SYSTEM_OPEN_COMMAND_ID, DOCUMENT_READ_COMMAND_ID}
+            {
+                SYSTEM_OPEN_COMMAND_ID,
+                DOCUMENT_READ_COMMAND_ID,
+                SHUTDOWN_ASSISTANT_COMMAND_ID,
+            }
         ),
     )
 
@@ -363,6 +378,9 @@ def main() -> None:
                 command = camera_commands.get(timeout=0.1)
             except Empty:
                 continue
+            if command == "shutdown":
+                print("Apagando el asistente por completo...", flush=True)
+                break
             if command != "open":
                 continue
 

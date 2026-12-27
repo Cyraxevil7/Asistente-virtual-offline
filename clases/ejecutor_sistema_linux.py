@@ -33,6 +33,7 @@ class LinuxSystemActionExecutor:
             raise FileNotFoundError(
                 "No se encontró xdg-open para abrir carpetas en este entorno Linux."
             )
+        self._catalog.discover_subfolders(entity_id)
         subprocess.Popen(
             [self._file_manager, str(resource.path)],
             stdin=subprocess.DEVNULL,

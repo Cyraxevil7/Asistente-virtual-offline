@@ -375,7 +375,7 @@ def test_subfolder_index_is_shallow_and_does_not_follow_symlinks(
 ) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()
-    _, resolver, _, _, _ = build_system(
+    catalog, resolver, _, _, _ = build_system(
         tmp_path,
         subfolders={"downloads": ["Proyecto/Interno"]},
         symlinks={"downloads": {"Acceso externo": outside}},
@@ -384,6 +384,56 @@ def test_subfolder_index_is_shallow_and_does_not_follow_symlinks(
     assert resolver.resolve("Abre Proyecto").status == "complete"
     assert resolver.resolve("Abre Interno").status == "not_found"
     assert resolver.resolve("Abre Acceso externo").status == "not_found"
+
+    executor = LinuxSystemActionExecutor(catalog)
+    with patch("clases.ejecutor_sistema_linux.subprocess.Popen"):
+        executor.open_folder("subfolder:downloads:Proyecto")
+
+    result = resolver.resolve("Abre INTERNO")
+    assert result.status == "complete"
+    assert result.entity_id == "subfolder:subfolder:downloads:Proyecto:Interno"
+    assert resolver.resolve("Abre Acceso externo").status == "not_found"
+
+
+def test_opening_a_folder_indexes_subfolders_created_after_startup(
+    tmp_path: Path,
+) -> None:
+    catalog, resolver, _, _, _ = build_system(
+        tmp_path, subfolders={"downloads": ["Proyecto"]}
+    )
+    project = catalog.get("folder", "subfolder:downloads:Proyecto")
+    assert project.path is not None
+    (project.path / "Facturas").mkdir()
+
+    assert resolver.resolve("Abre Facturas").status == "not_found"
+
+    executor = LinuxSystemActionExecutor(catalog)
+    with patch("clases.ejecutor_sistema_linux.subprocess.Popen"):
+        executor.open_folder(project.entity_id)
+
+    result = resolver.resolve("Abre FACTURAZ")
+    assert result.status == "complete"
+    assert result.entity_id == "subfolder:subfolder:downloads:Proyecto:Facturas"
+
+
+def test_case_only_folder_name_matches_are_ambiguous(tmp_path: Path) -> None:
+    catalog, resolver, speech, executor, handler = build_system(
+        tmp_path,
+        subfolders={"downloads": ["Proyecto/Facturas", "Proyecto/facturas"]},
+    )
+    project = catalog.get("folder", "subfolder:downloads:Proyecto")
+    linux_executor = LinuxSystemActionExecutor(catalog)
+
+    with patch("clases.ejecutor_sistema_linux.subprocess.Popen"):
+        linux_executor.open_folder(project.entity_id)
+
+    result = resolver.resolve("Abre FACTURAS")
+
+    assert result.status == "ambiguous"
+    assert handler.handle("Abre FACTURAS")
+    assert handler.context.state == ConversationState.WAITING_SELECTION
+    assert executor.opened_folders == []
+    assert "He encontrado varias carpetas" in speech.messages[-1]
 
 
 def test_executor_rejects_subfolder_replaced_by_symlink_outside_its_root(

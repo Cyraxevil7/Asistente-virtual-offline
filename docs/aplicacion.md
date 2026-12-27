@@ -16,6 +16,7 @@ YOLO y OpenCV se importan dentro de la rama que procesa la orden de apertura, de
 
 - Al recibir una orden de apertura, la aplicación limpia el evento de cierre, crea YOLO, abre la cámara a 3 FPS y ejecuta `VisionCoordinator`.
 - «Cerrar cámara» establece un evento compartido; el coordinador termina el ciclo y libera cámara y ventana.
+- «Apagar por completo» detiene también la cámara si está activa, sale del bucle principal y ejecuta la limpieza de teclado, voz y Whisper.
 - La tecla `q` también termina el ciclo de visión.
 - Después del cierre, la escucha de voz continúa. El evento JSON de cada detección se imprime en la terminal.
 - Al interrumpir la aplicación, el bloque `finally` detiene Whisper y los workers de voz.

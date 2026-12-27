@@ -77,6 +77,7 @@ class SystemEntityCatalog:
             "folder": [],
             "application": [],
         }
+        self._normalized_aliases: dict[tuple[str, str], tuple[str, ...]] = {}
         self._load_folders(Path(folders_path))
         application_aliases = _load_application_aliases(Path(applications_path))
         self._load_applications(data_directories, application_aliases)
@@ -114,11 +115,15 @@ class SystemEntityCatalog:
                 and (resource.entity_type, resource.entity_id) not in allowed_resources
             ):
                 continue
-            aliases = (resource.name, *resource.aliases)
+            scorer = (
+                fuzz.WRatio if resource.entity_type == "folder" else fuzz.ratio
+            )
             score = max(
                 (
-                    fuzz.ratio(normalized_query, normalize_command_text(alias))
-                    for alias in aliases
+                    scorer(normalized_query, alias)
+                    for alias in self._normalized_aliases[
+                        (resource.entity_type, resource.entity_id)
+                    ]
                 ),
                 default=0,
             )
@@ -273,72 +278,128 @@ class SystemEntityCatalog:
             )
         self._resources[key] = resource
         self._resources_by_type[resource.entity_type].append(resource)
+        normalized_aliases = tuple(
+            dict.fromkeys(
+                normalized
+                for alias in (resource.name, *resource.aliases)
+                if (normalized := normalize_command_text(alias))
+            )
+        )
+        self._normalized_aliases[key] = normalized_aliases
 
     def is_authorized_folder(self, resource: SystemResource) -> bool:
         """Comprueba existencia y pertenencia a raíz justo antes de abrir."""
-        if (
-            resource.entity_type != "folder"
-            or resource.path is None
-            or resource.path.is_symlink()
-            or not resource.path.is_dir()
-        ):
+        if not _is_real_directory(resource):
             return False
         if resource.parent_folder_id is None:
             return True
-        if resource.parent_folder_id not in _SUBFOLDER_ROOT_IDS:
-            return False
-        try:
-            root = self.get("folder", resource.parent_folder_id)
-        except KeyError:
-            return False
-        if (
-            root.path is None
-            or root.path.is_symlink()
-            or not root.path.is_dir()
-        ):
-            return False
-        try:
-            return (
-                resource.path.resolve(strict=True).parent
-                == root.path.resolve(strict=True)
+
+        current = resource
+        visited: set[str] = set()
+        while current.parent_folder_id is not None:
+            if current.entity_id in visited:
+                return False
+            visited.add(current.entity_id)
+            parent = self._resources.get(("folder", current.parent_folder_id))
+            if parent is None or not _is_real_directory(parent):
+                return False
+            try:
+                if (
+                    current.path is None
+                    or parent.path is None
+                    or current.path.resolve(strict=True).parent
+                    != parent.path.resolve(strict=True)
+                ):
+                    return False
+            except (OSError, RuntimeError):
+                return False
+            current = parent
+
+        return current.entity_id in _SUBFOLDER_ROOT_IDS
+
+    def discover_subfolders(self, folder_id: str) -> int:
+        """Indexa las hijas directas de una carpeta autorizada bajo una raíz."""
+        parent = self.get("folder", folder_id)
+        if not self.is_authorized_folder(parent):
+            raise FileNotFoundError(
+                f"La carpeta autorizada '{parent.name}' ya no está disponible "
+                "o dejó de estar dentro de su raíz autorizada."
             )
-        except (OSError, RuntimeError):
-            return False
+        if not self._belongs_to_indexed_root(parent):
+            return 0
+        if parent.path is None:
+            raise RuntimeError(f"La carpeta '{folder_id}' no tiene una ruta.")
+
+        indexed_count = 0
+        try:
+            children = sorted(
+                parent.path.iterdir(), key=lambda path: path.name.casefold()
+            )
+            for child in children:
+                if (
+                    child.name.startswith(".")
+                    or child.is_symlink()
+                    or not child.is_dir()
+                ):
+                    continue
+                entity_id = f"subfolder:{parent.entity_id}:{child.name}"
+                resource_key = ("folder", entity_id)
+                if resource_key in self._resources:
+                    continue
+                parent_label = (
+                    parent.name
+                    if parent.parent_folder_id is None
+                    else parent.path.name
+                )
+                self._add_resource(
+                    SystemResource(
+                        entity_id=entity_id,
+                        entity_type="folder",
+                        name=f"{child.name} (dentro de {parent_label})",
+                        aliases=(child.name,),
+                        available=True,
+                        path=child,
+                        parent_folder_id=parent.entity_id,
+                    )
+                )
+                indexed_count += 1
+        except OSError:
+            LOGGER.warning(
+                "No se pudieron indexar subcarpetas de la carpeta %s (%s).",
+                parent.name,
+                parent.path,
+                exc_info=True,
+            )
+        return indexed_count
+
+    def _belongs_to_indexed_root(self, resource: SystemResource) -> bool:
+        current = resource
+        visited: set[str] = set()
+        while current.parent_folder_id is not None:
+            if current.entity_id in visited:
+                return False
+            visited.add(current.entity_id)
+            parent = self._resources.get(("folder", current.parent_folder_id))
+            if parent is None:
+                return False
+            current = parent
+        return current.entity_id in _SUBFOLDER_ROOT_IDS
 
     def _discover_root_subfolders(self) -> None:
-        """Indexa una vez los hijos directos de las cinco raíces autorizadas."""
+        """Indexa las hijas directas de las cinco raíces autorizadas al iniciar."""
         for root_id in sorted(_SUBFOLDER_ROOT_IDS):
             root = self._resources.get(("folder", root_id))
-            if root is None or root.path is None or not root.path.is_dir():
-                continue
-            try:
-                # Mantener el índice superficial evita escanear grandes árboles.
-                children = sorted(root.path.iterdir(), key=lambda path: path.name.casefold())
-                for child in children:
-                    if (
-                        child.name.startswith(".")
-                        or child.is_symlink()
-                        or not child.is_dir()
-                    ):
-                        continue
-                    self._add_resource(
-                        SystemResource(
-                            entity_id=f"subfolder:{root_id}:{child.name}",
-                            entity_type="folder",
-                            name=f"{child.name} (dentro de {root.name})",
-                            aliases=(child.name,),
-                            available=True,
-                            path=child,
-                            parent_folder_id=root_id,
-                        )
-                    )
-            except OSError:
-                LOGGER.warning(
-                    "No se pudieron indexar subcarpetas de la raíz %s (%s).",
-                    root.name,
-                    root.path,
-                    exc_info=True,
-                )
+            if root is not None and _is_real_directory(root):
+                self.discover_subfolders(root_id)
+
+
+def _is_real_directory(resource: SystemResource) -> bool:
+    return (
+        resource.entity_type == "folder"
+        and resource.path is not None
+        and not resource.path.is_symlink()
+        and resource.path.is_dir()
+    )
 
 
 def _load_json(path: Path, description: str) -> object:

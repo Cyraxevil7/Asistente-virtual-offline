@@ -51,9 +51,9 @@ Agrega una entrada a `config/carpetas.json` con un ID estable, nombre, alias y r
 }
 ```
 
-Las subcarpetas se indexan al iniciar, únicamente en el primer nivel dentro de las raíces con IDs `pictures`, `documents`, `videos`, `desktop` y `downloads` (Imágenes, Documentos, Vídeos, Escritorio y Descargas). Puedes decir directamente «Abre Facturas» si esa carpeta está dentro de Documentos. Si hay carpetas con el mismo nombre, Piper pedirá elegir e indicará la raíz de cada opción.
+Al iniciar se indexan las hijas directas de las raíces con IDs `pictures`, `documents`, `videos`, `desktop` y `downloads` (Imágenes, Documentos, Vídeos, Escritorio y Descargas). Cada vez que el asistente abre una carpeta de esas raíces o una de sus descendientes, indexa sus hijas directas. Así el índice crece bajo demanda y detecta también subcarpetas creadas después del inicio cuando se vuelve a abrir su carpeta padre; no recorre de golpe árboles grandes ni carpetas que el asistente no haya abierto. Puedes decir «Abre Facturas» después de abrir la carpeta Documentos que la contiene. Si hay carpetas con el mismo nombre, Piper pedirá elegir e indicará la carpeta contenedora.
 
-El descubrimiento no recorre subcarpetas de forma recursiva ni sigue enlaces simbólicos. Mantiene las búsquedas rápidas y evita salir de las raíces permitidas. Las carpetas ocultas no se añaden. Si se crea, elimina o renombra una subcarpeta mientras el asistente está abierto, reinicia la aplicación para actualizar el índice.
+El descubrimiento avanza un nivel por cada carpeta abierta; no sigue enlaces simbólicos y solo acepta descendientes directos del padre autorizado. Las carpetas ocultas no se añaden. Si se crea, elimina o renombra una subcarpeta mientras el asistente está abierto, vuelve a abrir su carpeta padre para actualizar el índice. La autorización se comprueba de nuevo antes de abrir cada carpeta.
 
 Las carpetas principales ya declaradas en `config/carpetas.json` siguen disponibles. Las subcarpetas fuera de esas cinco raíces no se indexan, aunque se hayan añadido alias adicionales a otra carpeta. La autorización se comprueba de nuevo al abrir; si la ruta desapareció o dejó de ser hija directa de su raíz, el ejecutor la rechaza. No se aceptan rutas dictadas como texto.
 

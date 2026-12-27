@@ -116,6 +116,7 @@ OBJECT_LABELS_ES = {
 
 OPEN_CAMERA_INTENT = "open_camera"
 CLOSE_CAMERA_INTENT = "close_camera"
+SHUTDOWN_ASSISTANT_COMMAND_ID = "shutdown_assistant"
 COMMAND_CONFIRMATION_PHRASES = frozenset({"si", "correcto", "exacto", "eso es"})
 COMMAND_REJECTION_PHRASES = frozenset({"no", "negativo"})
 
@@ -466,8 +467,10 @@ class VoiceAssistant(DetectionListener):
             self._command_matcher, "parameterized_command_ids", frozenset()
         )
         self._system_command_ids = (
-            system_command_ids
-            or parameterized_ids
+            system_command_ids or parameterized_ids
+        ) | (
+            frozenset({SHUTDOWN_ASSISTANT_COMMAND_ID})
+            & self._command_matcher.command_ids
         )
         unknown_system_ids = (
             self._system_command_ids - self._command_matcher.command_ids

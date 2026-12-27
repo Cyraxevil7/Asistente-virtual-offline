@@ -9,7 +9,7 @@ import numpy as np
 class OpenCVCamera:
     """Fuente de video con límite de tasa de captura por software."""
 
-    def __init__(self, camera_index: int = 0, frames_per_second: float = 3) -> None:
+    def __init__(self, camera_index: int = 0, frames_per_second: float = 4) -> None:
         if frames_per_second <= 0:
             raise ValueError("La tasa de captura debe ser mayor que cero.")
 

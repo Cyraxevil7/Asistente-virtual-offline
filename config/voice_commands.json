@@ -55,6 +55,15 @@
       "detener"
     ]
   },
+  "shutdown_assistant": {
+    "description": "apagar por completo el asistente",
+    "phrases": [
+      "apagar por completo",
+      "apaga por completo el asistente",
+      "cierra el asistente",
+      "salir del asistente"
+    ]
+  },
   "open_resource": {
     "description": "abrir una carpeta o aplicación",
     "phrases": [
